@@ -46,6 +46,7 @@
       <!-- Stadium through the booth glass. Drawn, not photographed. -->
       <svg class="field" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
+          <marker id="arrowhead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffffff" /></marker>
           <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a55" /><stop offset=".55" stop-color="#e0703a" /><stop offset="1" stop-color="#f6b65a" /></linearGradient>
           <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7a2e" /><stop offset="1" stop-color="#24561c" /></linearGradient>
           <pattern id="crowd" width="14" height="10" patternUnits="userSpaceOnUse"><rect width="14" height="10" fill="#3a2a2a" /><circle cx="4" cy="4" r="2.4" fill="#e7c9a0" /><circle cx="11" cy="6" r="2.4" fill="#c98f5c" /><rect x="1" y="6" width="6" height="4" fill="#b8302a" /><rect x="8" y="8" width="6" height="2" fill="#2c4f9e" /></pattern>
@@ -71,7 +72,6 @@
           <g fill="#ffd84a"><text x="520" y="280">X</text><text x="580" y="276">X</text><text x="640" y="276">X</text><text x="700" y="280">X</text><text x="600" y="240">X</text></g>
         </g>
         <!-- telestrator: John draws on the replay -->
-        <path id="tele" class="tele" d="M560 330 C 600 250, 700 250, 760 300 S 860 330, 900 260" fill="none" stroke="#ffe600" stroke-width="7" stroke-linecap="round" />
         <circle id="tele2" class="tele" cx="600" cy="300" r="56" fill="none" stroke="#ffe600" stroke-width="6" />
         <text id="boom" class="boom" x="840" y="250" font-family="Archivo Black" font-size="64" fill="#ffe600" stroke="#c0281d" stroke-width="3" transform="rotate(-8 840 250)">BOOM!</text>
       </svg>
@@ -93,7 +93,26 @@
     <!-- The desk -->
     <div class="desk">
       <div class="seat pat" id="seat-pat">
-        <div class="headset"></div>
+        <!-- Tribute drawing: the play-by-play man. Silver hair, navy blazer, headset. -->
+        <svg class="fig fig-pat" viewBox="0 0 160 210" aria-label="Pat, drawn">
+          <path d="M18 210 C 22 160, 40 140, 80 136 C 120 140, 138 160, 142 210 Z" fill="#1d2b57" />
+          <path d="M62 140 L80 176 L98 140 Z" fill="#f4f1ea" />
+          <path d="M76 146 L84 146 L86 186 L80 194 L74 186 Z" fill="#7a1f2b" />
+          <path d="M48 146 L80 190 L66 210 L40 210 Z M112 146 L80 190 L94 210 L120 210 Z" fill="#26386e" />
+          <rect x="70" y="112" width="20" height="30" fill="#e5bd99" />
+          <g class="head">
+            <ellipse cx="80" cy="78" rx="29" ry="36" fill="#ecc6a3" />
+            <ellipse cx="51" cy="82" rx="5" ry="9" fill="#e0b48f" /><ellipse cx="109" cy="82" rx="5" ry="9" fill="#e0b48f" />
+            <path d="M50 70 C 48 40, 70 34, 84 36 C 102 37, 114 48, 110 72 C 104 56, 92 50, 70 52 C 60 54, 54 60, 50 70 Z" fill="#dcdde0" />
+            <path d="M62 70 h12 M88 70 h12" stroke="#9a9a9a" stroke-width="3" stroke-linecap="round" />
+            <g class="eyes"><ellipse cx="68" cy="78" rx="3" ry="3" fill="#2b2b2b" /><ellipse cx="94" cy="78" rx="3" ry="3" fill="#2b2b2b" /></g>
+            <path d="M80 80 q -4 12 0 14" stroke="#c99a78" stroke-width="2.5" fill="none" />
+            <ellipse class="mouth" cx="80" cy="100" rx="8" ry="2.2" fill="#6b2a24" />
+            <path d="M48 78 C 46 34, 114 34, 112 78" stroke="#222" stroke-width="5" fill="none" />
+            <rect x="40" y="70" width="14" height="22" rx="5" fill="#333" /><rect x="106" y="70" width="14" height="22" rx="5" fill="#333" />
+            <path d="M48 90 C 52 108, 64 106, 70 102" stroke="#333" stroke-width="3" fill="none" /><circle cx="71" cy="102" r="4" fill="#111" />
+          </g>
+        </svg>
         <div class="mic"><span class="mic-light"></span></div>
         <div class="placard">PAT</div>
       </div>
@@ -112,7 +131,30 @@
       </div>
 
       <div class="seat john" id="seat-john">
-        <div class="headset"></div>
+        <!-- Tribute drawing: the color man. Big frame, wavy hair, rumpled sport coat, telestrator pen. -->
+        <svg class="fig fig-john" viewBox="0 0 180 210" aria-label="John, drawn">
+          <path d="M6 210 C 8 150, 40 128, 90 126 C 140 128, 172 150, 174 210 Z" fill="#a9824f" />
+          <path d="M70 132 L90 168 L110 132 Z" fill="#cfe0f2" />
+          <path d="M40 140 L90 182 L74 210 L30 210 Z M140 140 L90 182 L106 210 L150 210 Z" fill="#b8925c" />
+          <rect x="76" y="104" width="28" height="30" fill="#e2a988" />
+          <g class="head">
+            <ellipse cx="90" cy="72" rx="36" ry="38" fill="#ebb28f" />
+            <ellipse cx="54" cy="76" rx="6" ry="10" fill="#dd9f7e" /><ellipse cx="126" cy="76" rx="6" ry="10" fill="#dd9f7e" />
+            <path d="M54 64 C 50 30, 76 22, 92 26 C 116 24, 132 40, 126 66 C 122 54, 116 46, 104 46 C 108 40, 96 38, 92 44 C 86 36, 72 40, 74 48 C 64 48, 58 54, 54 64 Z" fill="#c8b08a" />
+            <path d="M70 62 q 8 -5 16 0 M96 62 q 8 -5 16 0" stroke="#8c7756" stroke-width="3.5" fill="none" stroke-linecap="round" />
+            <g class="eyes"><ellipse cx="78" cy="72" rx="3.2" ry="3.2" fill="#2b2b2b" /><ellipse cx="104" cy="72" rx="3.2" ry="3.2" fill="#2b2b2b" /></g>
+            <path d="M90 74 q -6 14 2 16" stroke="#c88a6a" stroke-width="3" fill="none" />
+            <ellipse class="mouth" cx="91" cy="96" rx="11" ry="3" fill="#6b2a24" />
+            <path d="M52 74 C 50 26, 130 26, 128 74" stroke="#222" stroke-width="5" fill="none" />
+            <rect x="44" y="66" width="15" height="24" rx="5" fill="#333" /><rect x="121" y="66" width="15" height="24" rx="5" fill="#333" />
+            <path d="M128 88 C 124 104, 112 104, 104 98" stroke="#333" stroke-width="3" fill="none" /><circle cx="103" cy="98" r="4.5" fill="#111" />
+          </g>
+          <g class="arm">
+            <path d="M150 170 C 160 150, 158 128, 146 112" stroke="#a9824f" stroke-width="22" stroke-linecap="round" fill="none" />
+            <circle cx="144" cy="106" r="11" fill="#ebb28f" />
+            <path d="M144 100 l 10 -26" stroke="#ffe600" stroke-width="5" stroke-linecap="round" />
+          </g>
+        </svg>
         <div class="mic"><span class="mic-light"></span></div>
         <div class="placard">JOHN</div>
       </div>

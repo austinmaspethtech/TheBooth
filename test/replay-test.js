@@ -25,6 +25,7 @@ plays.forEach((p, i) => {
   const ls = booth.call(p, plays[i + 1]);
   if (!ls.length) console.log('  (silence)');
   show(ls);
+  if (i % 3 === 2) { const f = booth.filler(plays[i + 1]); if (f.length) { console.log('  -- between plays --'); show(f); } }
 });
 console.log(`\n${problems ? problems + ' bad lines' : 'No bad lines.'}`);
 process.exit(problems ? 1 : 0);

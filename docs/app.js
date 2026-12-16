@@ -2,6 +2,7 @@ import { createBooth, isScrimmage, parsePlay } from './booth.js';
 import * as espn from './espn.js';
 import * as crowd from './audio.js';
 import { studio } from './studio.js';
+import { drawPlay } from './chalk.js';
 
 // With the Node server, data comes through /api (and Claude can write lines).
 // On a static host (GitHub Pages) the browser reads ESPN's feed directly and the built-in booth writes.
@@ -145,6 +146,7 @@ async function startGame(id) {
       while (state.queue.length > 1 && run === state.runId) await sleep(150); // stay just ahead of the voice
       state.seen.add(plays[i].id);
       await narrate([plays[i]], plays, nextScrimmage(plays, i));
+      if (Math.random() < 0.55) await say(state.booth.filler(nextScrimmage(plays, i)), null);
       await sleep(400 / pace());
     }
   }
@@ -152,13 +154,20 @@ async function startGame(id) {
 }
 
 async function liveLoop(id, run) {
+  let quietSince = Date.now(), filled = false;
   while (run === state.runId) {
     await sleep(POLL_MS);
+    // Dead air between plays: the booth talks about the game so far.
+    if (!state.queue.length && !filled && Date.now() - quietSince > 14000 && !state.paused) {
+      const f = state.booth.filler();
+      if (f.length) { await say(f, null); filled = true; }
+    }
     let g;
     try { g = await fetchGame(id); } catch { setStatus('Feed hiccup, retrying...'); continue; }
     state.game = { ...state.game, state: g.state, detail: g.detail };
     const fresh = g.plays.filter((p) => !state.seen.has(p.id));
     if (fresh.length) {
+      quietSince = Date.now(); filled = false;
       fresh.forEach((p) => state.seen.add(p.id));
       await narrate(fresh, g.plays);
       setStatus(`Live. Last update ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}.`);
@@ -265,6 +274,10 @@ function johnVisuals(text) {
 
 let breakTimer;
 function showPlay(p) {
+  // Chalk up the play, and park John's telestrator circle on the spot that mattered.
+  const focus = drawPlay(document.getElementById('xo'), p, parsePlay(p));
+  const ring = document.getElementById('tele2');
+  if (focus && ring) { ring.setAttribute('cx', focus.x); ring.setAttribute('cy', focus.y); }
   // TV timeouts and quarter breaks roll the color bars.
   if (['tv', 'endq', 'half'].includes(parsePlay(p).kind)) {
     document.body.classList.add('on-break');

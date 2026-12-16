@@ -259,6 +259,7 @@ export function createBooth(game, opts = {}) {
     const p = parsePlay(play);
     const off = play.offense;
     const lines = [];
+    track(play, p);
     const PAT = (text) => text && lines.push({ who: 'PAT', text });
     const JOHN = (text) => text && lines.push({ who: 'JOHN', text });
     const PAUSE = (ms = 1600) => lines.push({ who: 'PAUSE', ms });
@@ -557,6 +558,110 @@ export function createBooth(game, opts = {}) {
     return lines;
   }
 
+  // ---------- running game numbers (all from the play-by-play) ----------
+  const st = {};
+  const T = (abbr) => (st[abbr] ??= { rushYds: 0, rushes: 0, passYds: 0, comp: 0, att: 0, sacks: 0, firsts: 0, qb: null, back: null, backYds: {}, catches: {}, tacklers: {} });
+  let drive = { team: null, plays: 0, yards: 0, start: null };
+  let longest = null;
+  let sinceFiller = 0;
+  const said = new Set();
+  let recentCats = [];
+  function track(play, p) {
+    const off = play.offense;
+    if (!off || !byAbbr[off]) return;
+    const t = T(off), d = T(other(off));
+    const scrimmage = ['rush', 'pass', 'sack', 'int'].includes(p.kind) && !p.noPlay;
+    if (scrimmage) {
+      if (drive.team !== off) drive = { team: off, plays: 0, yards: 0, start: play.start?.yardsToEndzone };
+      drive.plays++; drive.yards += p.yards || 0;
+      sinceFiller++;
+    }
+    if (p.kind === 'rush' && !p.noPlay) {
+      t.rushes++; t.rushYds += p.yards || 0;
+      if (p.runner && p.runner !== t.qb) { t.backYds[p.runner] = (t.backYds[p.runner] || 0) + (p.yards || 0); }
+    }
+    if (p.kind === 'pass' || p.kind === 'int') {
+      t.att++; t.qb = p.qb || t.qb;
+      if (p.complete) { t.comp++; t.passYds += p.yards || 0; if (p.target) t.catches[p.target] = (t.catches[p.target] || 0) + 1; }
+    }
+    if (p.kind === 'sack') { d.sacks++; for (const s of p.sackers || []) d.tacklers[s] = (d.tacklers[s] || 0) + 1; }
+    for (const k of p.tacklers || []) d.tacklers[k] = (d.tacklers[k] || 0) + 1;
+    if (scrimmage && (p.yards || 0) > (longest?.yards || 0)) longest = { yards: p.yards, team: off, who: p.target || p.runner, kind: p.kind, q: play.period };
+  }
+  const top = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])[0];
+
+  /**
+   * Booth talk for the gap between plays, built from what has actually happened in this game.
+   * Returns [] when there's nothing worth saying yet.
+   */
+  function filler(nextPlay) {
+    if (sinceFiller < 4) return [];
+    sinceFiller = 0;
+    const out = [];
+    const PAT = (text) => out.push({ who: 'PAT', text, filler: true });
+    const JOHN = (text) => out.push({ who: 'JOHN', text, filler: true });
+    const ideas = [];
+    const idea = (k, f) => { if (!said.has(k) && !recentCats.includes(k.split(':')[0])) ideas.push({ k, f }); };
+    const d = drive;
+    if (d.team && d.plays >= 4) idea(`drive:${d.team}:${d.start}:${Math.floor(d.plays / 4)}`, () => {
+      PAT(`${cap(words(d.plays))} plays, ${d.yards} yards on this drive for the ${nick(d.team)}.`);
+      JOHN(choose('driveTalk', [
+        `And that's how you do it. You don't need the big play. You just keep moving the sticks, keep moving the sticks, and pretty soon the other guys are standing there with their hands on their hips.`,
+        `You know what a drive like this does? It wears on a defense. Those big guys up front, they're breathing heavy now. You can see it. Every play, a little heavier.`,
+        `This is grown-up football right here. Nothing fancy. Line up, hit 'em, do it again.`,
+      ]));
+    });
+    for (const abbr of [teams.home.abbr, teams.away.abbr]) {
+      const t = T(abbr);
+      const back = top(t.backYds);
+      if (back && back[1] >= 40) idea(`back:${back[0]}:${Math.floor(back[1] / 40)}`, () => {
+        PAT(`${back[0]} has ${back[1]} yards on the ground today.`);
+        JOHN(`And I'll tell you something about ${back[0]}. Every one of those yards, he's falling forward. He doesn't go down going backward. That's a guy who wants to be out there.`);
+      });
+      if (t.att >= 8) idea(`qb:${abbr}:${Math.floor(t.att / 8)}`, () => {
+        PAT(`${t.qb || nick(abbr)}: ${t.comp} of ${t.att}, ${t.passYds} yards.`);
+        JOHN(t.comp / t.att >= 0.65
+          ? `He's been sharp. He's putting it right on 'em. And you look at the protection, they're giving him time, so he's not hurrying anything.`
+          : `He's been under some pressure today. You can see it, he's getting rid of it a little early. You can't blame him. You get hit a few times, you start hearing footsteps.`);
+      });
+      const tk = top(t.tacklers);
+      if (tk && tk[1] >= 4) idea(`tackler:${tk[0]}:${Math.floor(tk[1] / 4)}`, () => {
+        PAT(`${tk[0]} has been in on ${words(tk[1])} tackles.`);
+        JOHN(`${tk[0]}! Every time I look up, there's ${tk[0]}. He's around the ball all day. If I had a turkey leg right now, I'd give it to ${tk[0]}.`);
+      });
+      if (t.sacks >= 2) idea(`sacks:${abbr}:${t.sacks}`, () => {
+        PAT(`The ${nick(abbr)} have ${words(t.sacks)} sacks.`);
+        JOHN(`That's the front four doing that. When you can get there with four guys, boy, that changes everything. Now everybody else can drop back and cover.`);
+      });
+      const rec = top(t.catches);
+      if (rec && rec[1] >= 4) idea(`rec:${rec[0]}:${Math.floor(rec[1] / 4)}`, () => {
+        PAT(`${rec[0]} has ${words(rec[1])} catches.`);
+        JOHN(`He's their go-to guy today. When they need it, they look for ${rec[0]}. Everybody in the building knows it, and they still can't stop it.`);
+      });
+    }
+    if (longest && longest.yards >= 20) idea(`long:${longest.yards}`, () => {
+      PAT(`The longest play so far: ${longest.who || 'that one'}, ${longest.yards} yards.`);
+      JOHN(`I'm still thinking about that one. You go back and watch it, and it's the blocking. It's always the blocking.`);
+    });
+    if (homeScore !== awayScore && Math.abs(homeScore - awayScore) <= 8) idea(`close:${homeScore}-${awayScore}`, () => {
+      PAT(`${scoreLine()} A one-score game.`);
+      JOHN(`And that's what you want. You want it close. You want every play to matter. That's football.`);
+    });
+    if (game.weather?.temp) idea('weather', () => {
+      PAT(`${game.weather.temp} degrees here${game.venue ? ' at ' + game.venue : ''}.`);
+      JOHN(game.weather.temp < 45
+        ? `And the linemen don't wear sleeves. Look at 'em. Arms out. It's cold and they don't care. That's a lineman for you.`
+        : `Good football weather. You can smell the grass. I love that. I love that smell.`);
+    });
+    if (playsSinceTangent > 14) idea(`tangent:${tangentIdx}`, () => { tangent(out); });
+    if (!ideas.length) return [];
+    const it = ideas[Math.floor(rng() * ideas.length)];
+    said.add(it.k);
+    recentCats = [...recentCats, it.k.split(':')[0]].slice(-3);
+    it.f();
+    return out;
+  }
+
   function tangent(lines) {
     playsSinceTangent = 0;
     const t = TANGENTS[tangentIdx++ % TANGENTS.length];
@@ -564,5 +669,5 @@ export function createBooth(game, opts = {}) {
     for (const l of t) lines.push({ who: 'JOHN', text: l, tangent: true });
   }
 
-  return { intro, call };
+  return { intro, call, filler, stats: () => ({ st, drive, longest }) };
 }
