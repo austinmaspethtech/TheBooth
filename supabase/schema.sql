@@ -130,6 +130,15 @@ create policy "file a report" on public.reports for insert with check (reporter_
 drop policy if exists "mods read reports" on public.reports;
 create policy "mods read reports" on public.reports for select using (public.is_mod());
 
+-- ---------- what the website's keys may touch (row rules above still apply) ----------
+-- New Supabase projects don't expose tables automatically, so grant exactly what the site needs.
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.messages, public.callouts to anon, authenticated;
+grant insert, update on public.profiles to authenticated;
+grant insert, update on public.messages to authenticated;
+grant insert, select on public.reports to authenticated;
+grant execute on function public.is_mod(), public.can_chat() to anon, authenticated;
+
 -- ---------- live updates ----------
 do $$ begin
   alter publication supabase_realtime add table public.messages;

@@ -52,6 +52,13 @@ Friendly trash talk about teams, cheering, birthday wishes, hellos to family, jo
 
 2. If it passes, write Pat's two lines in his voice: short, flat, warm, understated, present tense. Line 1 reads the note: a lead-in with the viewer's name as given, then the message itself (you may lightly trim it, never add to it, never change its meaning). Line 2 is Pat's own reaction, at most 8 words, and never mean, never hype, never a real broadcast quote. Pat may hand to John ("John?") at most rarely. Do not mention money, tips or payment.`;
 
+// Newer projects hand functions their secret keys as JSON in SUPABASE_SECRET_KEYS; older ones use SUPABASE_SERVICE_ROLE_KEY.
+function serviceKey(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  try { const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); return keys.default || Object.values(keys)[0] as string; } catch { return ''; }
+}
+
 let anthropic: Anthropic | null = null;
 async function review(name: string, body: string, game: Record<string, unknown>) {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return null; // use the built-in writer
@@ -81,7 +88,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   if (req.method !== 'POST') return reply(405, { error: 'POST only' });
 
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
   const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: auth } = await admin.auth.getUser(jwt);
   const user = auth?.user;
