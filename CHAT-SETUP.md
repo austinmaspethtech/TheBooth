@@ -48,6 +48,10 @@ plan on Pro once real crowds show up. Prices: https://supabase.com/pricing
    supabase secrets set ANTHROPIC_API_KEY=sk-ant-... CALLOUT_PRICE_CENTS=0
    supabase functions deploy callout
    ```
+   No CLI? Run `python3 scripts/build-callout-single.py` and paste `supabase/functions/callout-single.ts`
+   into Edge Functions → Deploy a new function → Via editor, named `callout`. Either way, open the
+   function's Settings and turn **off** "Verify JWT with legacy secret": the function checks sign-in
+   itself, and the setting would block the browser's preflight request.
    Without `ANTHROPIC_API_KEY` the function still works: it uses the automatic rules and the built-in
    Pat writer. With it, Claude also reviews each note against the stands rules and writes Pat's two lines.
 6. **Make yourself a moderator.** Sign in on the site once and make your profile, then in SQL Editor:
