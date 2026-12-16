@@ -1,0 +1,16 @@
+{
+  "name": "madden-booth",
+  "version": "1.0.0",
+  "description": "Live NFL play-by-play turned into two-man booth commentary in the Madden & Summerall style",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/replay-test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "zod": "^4.0.0"
+  }
+}

@@ -1,0 +1,396 @@
+import { createBooth, isScrimmage, parsePlay } from './booth.js';
+import * as espn from './espn.js';
+
+// With the Node server, data comes through /api (and Claude can write lines).
+// On a static host (GitHub Pages) the browser reads ESPN's feed directly and the built-in booth writes.
+let direct = false;
+const demo = typeof window !== 'undefined' ? window.BOOTH_DEMO : null; // embedded game, for hosts that block outside data
+const api = demo ? {
+  games: async () => [demo.listing],
+  game: async () => demo.game,
+} : {
+  games: async (date) => (direct ? espn.listGames(date) : (await fetch(`api/games${date ? '?date=' + date : ''}`)).json()),
+  game: async (id) => {
+    if (direct) return espn.getGame(id);
+    const r = await fetch(`api/game/${id}`);
+    if (!r.ok) throw new Error(`feed error ${r.status}`);
+    return r.json();
+  },
+};
+
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const QTR = ['', '1st', '2nd', '3rd', '4th', 'OT', '2OT'];
+const POLL_MS = 7000;
+
+const state = {
+  engine: 'builtin',
+  game: null,
+  booth: null,
+  seen: new Set(),
+  recent: [], // last booth lines, for Claude's continuity
+  queue: [], // lines waiting to be spoken / shown
+  mode: null, // 'live' | 'replay'
+  paused: false,
+  stopped: true,
+  skip: false,
+  timeouts: {},
+  runId: 0,
+};
+
+// ---------------- game picker ----------------
+const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+function lastSunday() {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 7) % 7 || 7));
+  return ymd(d);
+}
+
+async function loadGames(date) {
+  const box = $('#games');
+  box.innerHTML = '<p class="muted">Loading the schedule...</p>';
+  try {
+    const games = await api.games(date);
+    if (!Array.isArray(games) || !games.length) {
+      box.innerHTML = '<p class="muted">No games that day. Try "Last Sunday".</p>';
+      return;
+    }
+    const order = { in: 0, pre: 1, post: 2 };
+    games.sort((a, b) => order[a.state] - order[b.state] || new Date(a.date) - new Date(b.date));
+    box.innerHTML = '';
+    for (const g of games) {
+      const btn = document.createElement('button');
+      btn.className = 'game';
+      const when = g.state === 'pre' ? new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail;
+      btn.innerHTML = `
+        <div class="row"><img src="${g.away.logo || ''}" alt=""><span class="nm">${g.away.name}</span><span class="sc">${g.state === 'pre' ? '' : g.away.score}</span></div>
+        <div class="row"><img src="${g.home.logo || ''}" alt=""><span class="nm">${g.home.name}</span><span class="sc">${g.state === 'pre' ? '' : g.home.score}</span></div>
+        <div class="meta"><span class="${g.state === 'in' ? 'live' : ''}">${g.state === 'in' ? 'LIVE' : when}</span>
+        <span>${g.state === 'in' ? 'Join the broadcast' : g.state === 'post' ? 'Replay with commentary' : 'Wait for kickoff'}</span></div>`;
+      btn.onclick = () => startGame(g.id);
+      box.appendChild(btn);
+    }
+  } catch (e) {
+    box.innerHTML = `<p class="muted">Couldn't reach the game feed (${e.message}).</p>`;
+  }
+}
+
+document.querySelectorAll('.chip[data-when]').forEach((b) =>
+  b.addEventListener('click', () => loadGames(b.dataset.when === 'last' ? lastSunday() : '')),
+);
+$('#date').addEventListener('change', (e) => e.target.value && loadGames(e.target.value.replace(/-/g, '')));
+
+// ---------------- the broadcast ----------------
+async function fetchGame(id) {
+  return api.game(id);
+}
+
+async function startGame(id) {
+  const run = ++state.runId;
+  stopSpeech();
+  Object.assign(state, { seen: new Set(), recent: [], queue: [], paused: false, stopped: false, timeouts: {} });
+  $('#transcript').innerHTML = '';
+  $('#picker').classList.add('hidden');
+  $('#broadcast').classList.remove('hidden');
+  setStatus('Connecting to the game feed...');
+
+  const game = await fetchGame(id);
+  state.game = game;
+  state.booth = createBooth(game);
+  for (const t of [game.teams.home, game.teams.away]) state.timeouts[t.abbr] = 3;
+  paintTeams(game);
+  history.replaceState(null, '', `#game=${id}`);
+
+  const speaker = runSpeaker(run);
+
+  if (game.state === 'pre') {
+    setMode('PREGAME');
+    setStatus(`Kickoff ${game.detail}. The booth will open when the game starts.`);
+    while (run === state.runId) {
+      await sleep(30000);
+      const g = await fetchGame(id).catch(() => null);
+      if (g && g.state !== 'pre') return startGame(id);
+    }
+    return;
+  }
+
+  if (game.state === 'in') {
+    state.mode = 'live';
+    setMode('LIVE');
+    // Catch up silently so the booth knows the score, timeouts and John's opinions, then call the latest play.
+    const plays = game.plays;
+    const lastIdx = lastIndex(plays, isScrimmage);
+    plays.forEach((p, i) => {
+      state.seen.add(p.id);
+      if (i < lastIdx) { state.booth.call(p, nextScrimmage(plays, i)); trackTimeouts(p); }
+    });
+    await say(await linesFor({ intro: true, plays: [] }), null);
+    if (lastIdx >= 0) await narrate([plays[lastIdx]], plays);
+    setStatus('Live. New plays are called as soon as the feed has them.');
+    liveLoop(id, run);
+  } else {
+    state.mode = 'replay';
+    setMode('REPLAY');
+    setStatus(`${/final/i.test(game.detail || '') ? game.detail : 'Final'}. Replaying the whole game with commentary.`);
+    await say(await linesFor({ intro: true, plays: [] }), null);
+    const plays = game.plays;
+    for (let i = 0; i < plays.length && run === state.runId; i++) {
+      while (state.queue.length > 1 && run === state.runId) await sleep(150); // stay just ahead of the voice
+      state.seen.add(plays[i].id);
+      await narrate([plays[i]], plays, nextScrimmage(plays, i));
+      await sleep(400 / pace());
+    }
+  }
+  await speaker;
+}
+
+async function liveLoop(id, run) {
+  while (run === state.runId) {
+    await sleep(POLL_MS);
+    let g;
+    try { g = await fetchGame(id); } catch { setStatus('Feed hiccup, retrying...'); continue; }
+    state.game = { ...state.game, state: g.state, detail: g.detail };
+    const fresh = g.plays.filter((p) => !state.seen.has(p.id));
+    if (fresh.length) {
+      fresh.forEach((p) => state.seen.add(p.id));
+      await narrate(fresh, g.plays);
+      setStatus(`Live. Last update ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}.`);
+    }
+    if (g.state === 'post') { setMode('FINAL'); setStatus(`Final: ${g.detail}.`); break; }
+  }
+}
+
+const lastIndex = (arr, f) => { for (let i = arr.length - 1; i >= 0; i--) if (f(arr[i])) return i; return -1; };
+function nextScrimmage(plays, i) {
+  for (let j = i + 1; j < plays.length; j++) if (isScrimmage(plays[j]) && plays[j].start?.down > 0) return plays[j];
+  return undefined;
+}
+
+/** Commentary for new plays, then queue it. */
+async function narrate(plays, all, next) {
+  // Built-in booth always runs so its state (score, timeouts, John's opinions) stays current.
+  const builtin = [];
+  for (const p of plays) {
+    const idx = all.indexOf(p);
+    builtin.push(state.booth.call(p, next ?? (idx >= 0 ? nextScrimmage(all, idx) : undefined)));
+    trackTimeouts(p);
+  }
+  let lines = null;
+  if (state.engine === 'claude') lines = await claudeFor(plays);
+  if (lines) {
+    await say(lines, plays[plays.length - 1]);
+  } else {
+    for (let i = 0; i < plays.length; i++) await say(builtin[i], plays[i]);
+  }
+}
+
+async function linesFor({ intro }) {
+  if (state.engine === 'claude') {
+    const l = await claudeFor([], intro);
+    if (l) return l;
+  }
+  return state.booth.intro();
+}
+
+async function claudeFor(plays, intro = false) {
+  const g = state.game;
+  try {
+    const r = await fetch('api/commentary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teams: g.teams, venue: g.venue, weather: g.weather, recent: state.recent.slice(-16), plays, intro, timeouts: state.timeouts }),
+    });
+    if (!r.ok) throw new Error((await r.json()).error);
+    return (await r.json()).lines;
+  } catch (e) {
+    console.warn('Claude booth unavailable, using built-in lines:', e.message);
+    state.engine = 'builtin';
+    setEngine('built-in (Claude call failed: ' + e.message.slice(0, 60) + ')');
+    return null;
+  }
+}
+
+function trackTimeouts(p) {
+  const m = parsePlay(p);
+  if (m.kind === 'timeout' && state.timeouts[m.team] != null) state.timeouts[m.team] = Math.max(0, 3 - m.number);
+  if (p.period === 3 && !state._half2) { state._half2 = true; Object.keys(state.timeouts).forEach((k) => (state.timeouts[k] = 3)); }
+}
+
+/** Put lines on the queue (with the play card first). Resolves when they're queued, not spoken. */
+async function say(lines, play) {
+  if (play && lines.length) state.queue.push({ play });
+  for (const l of lines) state.queue.push(l);
+  for (const l of lines) if (l.text) state.recent.push({ who: l.who, text: l.text });
+  state.recent = state.recent.slice(-40);
+}
+
+// ---------------- speaker: shows + reads each line in order ----------------
+async function runSpeaker(run) {
+  while (run === state.runId) {
+    if (state.paused || !state.queue.length) { await sleep(120); continue; }
+    const item = state.queue.shift();
+    if (item.play) { showPlay(item.play); continue; }
+    if (item.who === 'PAUSE') { addLine('pause', '', '...'); await sleep((item.ms || 1600) / pace()); continue; }
+    const li = addLine(item.who, item.who === 'PAT' ? 'PAT' : 'JOHN', item.text);
+    li.classList.add('speaking');
+    await speak(item);
+    li.classList.remove('speaking');
+    await sleep((item.who === 'PAT' ? 250 : 400) / pace());
+  }
+}
+
+function showPlay(p) {
+  $('#playtext').textContent = p.text;
+  const li = document.createElement('li');
+  li.className = 'play';
+  li.textContent = `Q${p.period} ${p.clock || ''} · ${p.text}`;
+  $('#transcript').appendChild(li);
+  // Score bug follows the commentary, not the feed, so it never spoils the call.
+  const bug = $('#scorebug');
+  if (p.awayScore != null) bug.querySelector('.away .score').textContent = p.awayScore;
+  if (p.homeScore != null) bug.querySelector('.home .score').textContent = p.homeScore;
+  $('#qtr').textContent = QTR[p.period] || `Q${p.period}`;
+  $('#clock').textContent = p.clock || '';
+  const s = p.end?.down > 0 ? p.end : p.start;
+  $('#dd').textContent = !p.scoring && s?.down > 0 ? `${['', '1st', '2nd', '3rd', '4th'][s.down]} & ${s.distance >= s.yardsToEndzone ? 'Goal' : s.distance}` : '';
+  paintTimeouts();
+  scrollDown();
+}
+
+function addLine(cls, who, text) {
+  const li = document.createElement('li');
+  li.className = cls;
+  li.innerHTML = `<span class="who">${who}</span><span class="txt"></span>`;
+  li.querySelector('.txt').textContent = text;
+  $('#transcript').appendChild(li);
+  scrollDown();
+  return li;
+}
+const scrollDown = () => { const t = $('#transcript'); t.scrollTop = t.scrollHeight; };
+
+function paintTeams(g) {
+  const bug = $('#scorebug');
+  for (const side of ['away', 'home']) {
+    const t = g.teams[side];
+    const el = bug.querySelector(`.${side}`);
+    el.style.setProperty('--c', t.color);
+    el.querySelector('img').src = t.logo || '';
+    el.querySelector('.abbr').textContent = t.abbr;
+    el.querySelector('.score').textContent = state.mode === 'live' ? t.score : 0;
+  }
+  paintTimeouts();
+}
+function paintTimeouts() {
+  const g = state.game;
+  if (!g) return;
+  for (const side of ['away', 'home']) {
+    const left = state.timeouts[g.teams[side].abbr] ?? 3;
+    $(`#scorebug .${side} .tos`).innerHTML = [0, 1, 2].map((i) => `<i class="${i < left ? '' : 'used'}"></i>`).join('');
+  }
+}
+
+// ---------------- voices ----------------
+const synth = window.speechSynthesis;
+let voices = [];
+const PAT_PREF = ['Daniel', 'Google UK English Male', 'Microsoft Guy', 'Microsoft George', 'Aaron', 'Alex', 'Fred', 'Microsoft Mark'];
+const JOHN_PREF = ['Microsoft David', 'Google US English', 'Rocko', 'Eddy', 'Reed', 'Tom', 'Ralph', 'Microsoft Christopher'];
+
+function loadVoices() {
+  voices = (synth?.getVoices() || []).filter((v) => v.lang?.startsWith('en'));
+  for (const [sel, pref, key, fallback] of [['#voice-pat', PAT_PREF, 'voice-pat', 0], ['#voice-john', JOHN_PREF, 'voice-john', 1]]) {
+    const el = $(sel);
+    el.innerHTML = voices.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join('');
+    const saved = voices.findIndex((v) => v.name === localStorage.getItem(key));
+    const preferred = voices.findIndex((v) => pref.some((p) => v.name.includes(p)));
+    el.value = String(saved >= 0 ? saved : preferred >= 0 ? preferred : Math.min(fallback, voices.length - 1));
+    el.onchange = () => localStorage.setItem(key, voices[el.value]?.name);
+  }
+  if ($('#voice-pat').value === $('#voice-john').value && voices.length > 1) $('#voice-john').value = String((Number($('#voice-pat').value) + 1) % voices.length);
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+
+function stopSpeech() { try { synth?.cancel(); } catch {} }
+
+/** Speak one line; resolves when done. Long lines are split into sentences (Chrome cuts off long utterances). */
+async function speak(line) {
+  const words = line.text.split(/\s+/).length;
+  if (!$('#voice-on').checked || !synth || !voices.length) {
+    await sleep((900 + words * 260) / pace());
+    return;
+  }
+  const isPat = line.who === 'PAT';
+  const voice = voices[Number($(isPat ? '#voice-pat' : '#voice-john').value)];
+  const parts = line.text.match(/[^.!?]+[.!?]*(\s|$)/g) || [line.text];
+  for (const part of parts) {
+    if (state.skip) break;
+    await new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance(part.trim());
+      u.voice = voice;
+      u.rate = (isPat ? 0.95 : 1.12) * Math.min(1.6, Math.max(0.8, pace()));
+      u.pitch = isPat ? 0.8 : 1.05;
+      u.onend = u.onerror = resolve;
+      setTimeout(resolve, 2500 + part.length * 120); // never hang if the browser drops an event
+      synth.speak(u);
+    });
+  }
+  state.skip = false;
+}
+
+// ---------------- controls ----------------
+const pace = () => Number($('#pace').value) || 1;
+function setStatus(t) { $('#status').textContent = t; }
+function setMode(m) { const b = $('#mode-badge'); b.textContent = m; b.classList.toggle('live', m === 'LIVE'); }
+function setEngine(label) { $('#engine').textContent = `Booth writer: ${label}`; }
+
+$('#btn-pause').onclick = () => {
+  state.paused = !state.paused;
+  $('#btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
+  if (state.paused) synth?.pause(); else synth?.resume();
+};
+$('#btn-skip').onclick = () => { state.skip = true; stopSpeech(); };
+$('#btn-voices').onclick = () => $('#voices').classList.toggle('hidden');
+$('#btn-test-voices').onclick = async () => {
+  await speak({ who: 'PAT', text: 'Third and four. Clock running.' });
+  await speak({ who: 'JOHN', text: 'Now watch the left guard here. Boom! He just keeps him going.' });
+};
+$('#btn-back').onclick = () => {
+  state.runId++;
+  stopSpeech();
+  history.replaceState(null, '', '#');
+  $('#broadcast').classList.add('hidden');
+  $('#picker').classList.remove('hidden');
+};
+
+// Hide team logos that can't load (some hosts block outside images).
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+
+// ---------------- boot ----------------
+(async () => {
+  try {
+    state.engine = (await (await fetch('api/config')).json()).engine;
+  } catch {
+    direct = true; // no server here: static hosting
+  }
+  if (demo) {
+    document.querySelector('.picker-controls')?.classList.add('hidden');
+    document.querySelector('.picker-head h2').textContent = 'Demo: a replay of a real game';
+  }
+  setEngine(state.engine === 'claude' ? 'Claude' : 'built-in');
+  const m = location.hash.match(/game=(\d+)/);
+  loadGames('');
+  if (m) {
+    // Browsers only allow speech after a click, so ask for one.
+    const go = confirmStart(m[1]);
+    if (go) startGame(m[1]);
+  }
+})();
+
+function confirmStart(id) {
+  const box = $('#games');
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.textContent = 'Resume the last game';
+  b.onclick = () => startGame(id);
+  box.before(b);
+  return false;
+}

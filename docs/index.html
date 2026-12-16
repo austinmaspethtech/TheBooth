@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Booth: Pat &amp; John call the game</title>
+  <meta name="description" content="Live NFL games called play by play in the style of Pat Summerall and John Madden." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark">THE BOOTH</span>
+      <span class="brand-sub">Pat &amp; John call today's game</span>
+    </div>
+    <div class="engine" id="engine" title="Which commentary writer is on"></div>
+  </header>
+
+  <!-- Game picker -->
+  <section id="picker" class="panel">
+    <div class="picker-head">
+      <h2>Pick a game</h2>
+      <div class="picker-controls">
+        <button class="chip" data-when="week">This week</button>
+        <button class="chip" data-when="last">Last Sunday</button>
+        <label class="date-pick">or a date <input type="date" id="date" /></label>
+      </div>
+    </div>
+    <div id="games" class="games"><p class="muted">Loading the schedule...</p></div>
+  </section>
+
+  <!-- The broadcast -->
+  <section id="broadcast" class="hidden">
+    <div class="scorebug" id="scorebug">
+      <div class="team away"><img alt="" /><span class="abbr"></span><span class="score">0</span><span class="tos"></span></div>
+      <div class="mid">
+        <div class="clock"><span id="qtr">1st</span> <span id="clock">15:00</span></div>
+        <div class="dd" id="dd"></div>
+      </div>
+      <div class="team home"><span class="tos"></span><span class="score">0</span><span class="abbr"></span><img alt="" /></div>
+    </div>
+
+    <div class="status-row">
+      <span id="mode-badge" class="badge"></span>
+      <span id="status" class="muted"></span>
+    </div>
+
+    <div class="booth">
+      <div class="lowerthird" id="lowerthird"><span class="lt-tag">PLAY</span><span id="playtext">Waiting for the snap.</span></div>
+      <ol id="transcript" class="transcript" aria-live="polite"></ol>
+    </div>
+
+    <div class="controls">
+      <button id="btn-pause" class="ctl">Pause</button>
+      <button id="btn-skip" class="ctl">Skip line</button>
+      <label class="ctl-inline"><input type="checkbox" id="voice-on" checked /> Read aloud</label>
+      <label class="ctl-inline">Replay pace
+        <select id="pace">
+          <option value="0.6">Slow</option>
+          <option value="1" selected>Broadcast</option>
+          <option value="2">Fast</option>
+          <option value="5">Highlights</option>
+        </select>
+      </label>
+      <button id="btn-voices" class="ctl ghost">Voices</button>
+      <button id="btn-back" class="ctl ghost">Change game</button>
+    </div>
+
+    <div id="voices" class="voices hidden">
+      <label>Pat's voice <select id="voice-pat"></select></label>
+      <label>John's voice <select id="voice-john"></select></label>
+      <button id="btn-test-voices" class="ctl ghost">Test</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    Play-by-play from ESPN's public game feed. All commentary is generated in the style of
+    Pat Summerall and John Madden; it is not real broadcast audio.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
