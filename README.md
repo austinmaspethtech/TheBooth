@@ -29,6 +29,14 @@ Then open http://localhost:3000, pick a game, and press play.
 Read-aloud uses your browser's built-in voices. Click **Voices** to choose who sounds like Pat and
 who sounds like John (Chrome and Edge have the most voices).
 
+## Live chat and "Ask Pat"
+
+Beside the broadcast is **The Stands**, a live chat room for each game. Viewers sign in, make a profile
+with a name, color and icon (or their own picture), and can send a note up to the booth that Pat reads
+on the air. Notes are checked against the [stands rules](docs/community.html) before they air, and are
+free for now with a payment hook ready for later. Without a chat server it runs in practice mode on your
+own computer. Setup, costs and payments: [CHAT-SETUP.md](CHAT-SETUP.md).
+
 ## Two commentary writers
 
 1. **Built-in (default, free):** a rule-based booth in `docs/booth.js` that reads each play and

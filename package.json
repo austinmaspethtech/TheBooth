@@ -6,9 +6,12 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/replay-test.js"
+    "test": "node test/replay-test.js && node test/chat-test.js",
+    "sync:supabase": "node scripts/sync-shared.mjs"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
     "zod": "^4.0.0"
