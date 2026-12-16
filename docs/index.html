@@ -17,6 +17,7 @@
     <div class="wall-sign">
       <span class="onair" id="onair">ON THE AIR</span>
       <span class="engine" id="engine"></span>
+      <button type="button" class="account-btn" id="account-btn"><span>Sign in to chat</span></button>
     </div>
   </header>
 
@@ -210,13 +211,38 @@
         <span class="muted" id="studio-note">Tip: Microsoft Edge has the most natural browser voices.</span>
       </div>
     </div>
+
+    <!-- The stands: live chat, and notes for Pat to read on the air -->
+    <aside class="chat" id="chat" aria-label="Live chat">
+      <div class="chat-head">
+        <div>
+          <span class="chat-title">THE STANDS</span>
+          <span class="chat-room" id="chat-room">No game on</span>
+        </div>
+        <span class="chat-mode" id="chat-mode"></span>
+        <button type="button" class="chat-toggle" id="chat-toggle" aria-label="Show or hide chat">▾</button>
+      </div>
+      <ol class="chat-list" id="chat-list" aria-live="polite"></ol>
+      <div class="chat-flash hidden" id="chat-flash" role="status"></div>
+      <div class="chat-gate" id="chat-gate"></div>
+      <form class="chat-form hidden" id="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="300" placeholder="Say something to the stands" aria-label="Chat message" />
+        <div class="chat-actions">
+          <button type="button" class="chat-btn askpat" id="btn-askpat" title="Have Pat read your note on the air">📣 Ask Pat</button>
+          <button type="submit" class="chat-btn">Chat</button>
+        </div>
+      </form>
+      <a class="chat-rules" href="community.html" target="_blank">Stands rules</a>
+    </aside>
   </section>
 
   <footer class="foot">
     A tribute to the Pat Summerall and John Madden booth. All commentary and voices are generated;
     they are not the real broadcasters or real broadcast audio. Play-by-play from ESPN's public game feed.
+    <a href="community.html">Stands rules</a>
   </footer>
 
   <script type="module" src="app.js"></script>
+  <script type="module" src="chat.js"></script>
 </body>
 </html>

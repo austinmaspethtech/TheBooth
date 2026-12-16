@@ -107,6 +107,8 @@ async function startGame(id) {
   for (const t of [game.teams.home, game.teams.away]) state.timeouts[t.abbr] = 3;
   paintTeams(game);
   history.replaceState(null, '', `#game=${id}`);
+  // Tell the live chat which game room to join.
+  window.dispatchEvent(new CustomEvent('booth:game', { detail: { id, away: game.teams.away.abbr, home: game.teams.home.abbr } }));
 
   const speaker = runSpeaker(run);
 
@@ -249,6 +251,7 @@ async function runSpeaker(run) {
     if (item.who === 'PAUSE') { addLine('pause', '', '...'); await sleep((item.ms || 1600) / pace()); continue; }
     const li = addLine(item.who, item.who === 'PAT' ? 'PAT' : 'JOHN', item.text);
     li.classList.add('speaking');
+    if (item.callout) li.classList.add('callout');
     document.body.dataset.speaking = item.who;
     document.body.classList.add('speaking');
     crowd.micClick();
@@ -508,6 +511,7 @@ $('#btn-test-voices').onclick = async () => {
   await speak({ who: 'JOHN', text: 'Now watch the left guard here. Boom! He just keeps him going.' });
 };
 $('#btn-back').onclick = () => {
+  window.dispatchEvent(new CustomEvent('booth:game', { detail: null }));
   stopBroadcast();
   state.stopped = true;
   history.replaceState(null, '', '#');
@@ -517,6 +521,13 @@ $('#btn-back').onclick = () => {
 
 // Hide team logos that can't load (some hosts block outside images).
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+
+// Live chat "Ask Pat" callouts: approved viewer notes join the queue, so Pat reads them in his own voice
+// right after the line he's on. (docs/chat.js sends these; the lines come pre-written by the callout server.)
+window.addEventListener('booth:callout', (e) => {
+  if (state.stopped || $('#broadcast').classList.contains('hidden')) return;
+  for (const l of e.detail?.lines || []) if (l.text) state.queue.push({ who: 'PAT', text: l.text, callout: true });
+});
 
 // ---------------- boot ----------------
 (async () => {
