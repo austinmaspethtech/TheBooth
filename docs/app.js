@@ -94,6 +94,7 @@ async function startGame(id) {
   crowd.setOn($('#crowd-on').checked);
   stopSpeech();
   Object.assign(state, { seen: new Set(), recent: [], queue: [], paused: false, stopped: false, timeouts: {} });
+  setPaused(false);
   $('#transcript').innerHTML = '';
   $('#picker').classList.add('hidden');
   $('#broadcast').classList.remove('hidden');
@@ -360,7 +361,9 @@ async function speak(line) {
       prefetchNext();
       const buf = await studio.audio(line);
       if (state.skip) { state.skip = false; return; }
+      const run = state.runId;
       await crowd.playVoice(buf.slice(0), line.who, Math.min(1.25, Math.max(0.9, pace())));
+      if (state.runId !== run) return;
       state.skip = false;
       updateStudioNote();
       return;
@@ -376,18 +379,29 @@ async function speak(line) {
   const isPat = line.who === 'PAT';
   const voice = voices[Number($(isPat ? '#voice-pat' : '#voice-john').value)];
   const parts = line.text.match(/[^.!?]+[.!?]*(\s|$)/g) || [line.text];
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
     if (state.skip) break;
+    const run = state.runId;
+    let cut = false;
     await new Promise((resolve) => {
+      const check = setInterval(() => { if (state.paused || state.runId !== run) { cut = true; clearInterval(check); resolve(); } }, 100);
+      const done = () => { clearInterval(check); resolve(); };
       const u = new SpeechSynthesisUtterance(part.trim());
       u.voice = voice;
       // Pat: low, unhurried baritone. John: quicker, a bit higher, punchier.
       u.rate = (isPat ? 0.88 : 1.14) * Math.min(1.6, Math.max(0.8, pace()));
       u.pitch = isPat ? 0.62 : 0.92;
-      u.onend = u.onerror = resolve;
-      setTimeout(resolve, 2500 + part.length * 120); // never hang if the browser drops an event
+      u.onend = u.onerror = done;
+      setTimeout(done, 2500 + part.length * 120); // never hang if the browser drops an event
       synth.speak(u);
     });
+    if (state.runId !== run) return;
+    if (cut) { // paused mid-sentence: wait, then say that sentence again
+      while (state.paused && state.runId === run) await sleep(150);
+      if (state.runId !== run) return;
+      i--;
+    }
   }
   state.skip = false;
 }
@@ -441,18 +455,37 @@ $('#studio-connect').onclick = () => {
   loadStudio();
 };
 
+// ---------------- hard stop ----------------
+// Chrome's speechSynthesis.pause() is unreliable, so pausing cancels speech and re-speaks the
+// interrupted sentence on resume. Leaving the page stops everything.
+function silenceNow() {
+  try { synth?.cancel(); } catch {}
+  crowd.stopVoice();
+  crowd.pauseAll(true);
+}
+function setPaused(p) {
+  state.paused = p;
+  $('#btn-pause').textContent = p ? '▶ Play' : '❚❚ Pause';
+  if (p) silenceNow(); else crowd.pauseAll(false);
+}
+function stopBroadcast() {
+  state.runId++;
+  state.queue = [];
+  state.paused = false;
+  silenceNow();
+  document.body.classList.remove('live', 'speaking', 'tele-on', 'boom-on', 'on-break');
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && !state.stopped && !state.paused) setPaused(true); });
+addEventListener('pagehide', stopBroadcast);
+addEventListener('beforeunload', stopBroadcast);
+
 // ---------------- controls ----------------
 const pace = () => Number($('#pace').value) || 1;
 function setStatus(t) { $('#status').textContent = t; }
 function setMode(m) { const b = $('#mode-badge'); b.textContent = m; b.classList.toggle('live', m === 'LIVE'); }
 function setEngine(label) { $('#engine').textContent = `Booth writer: ${label}`; }
 
-$('#btn-pause').onclick = () => {
-  state.paused = !state.paused;
-  $('#btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
-  if (state.paused) synth?.pause(); else synth?.resume();
-  crowd.pauseAll(state.paused);
-};
+$('#btn-pause').onclick = () => setPaused(!state.paused);
 $('#btn-skip').onclick = () => { state.skip = true; stopSpeech(); crowd.stopVoice(); };
 $('#crowd-on').onchange = (e) => crowd.setOn(e.target.checked);
 $('#btn-voices').onclick = () => $('#voices').classList.toggle('hidden');
@@ -462,10 +495,8 @@ $('#btn-test-voices').onclick = async () => {
   await speak({ who: 'JOHN', text: 'Now watch the left guard here. Boom! He just keeps him going.' });
 };
 $('#btn-back').onclick = () => {
-  state.runId++;
-  document.body.classList.remove('live');
-  crowd.setOn(false);
-  stopSpeech();
+  stopBroadcast();
+  state.stopped = true;
   history.replaceState(null, '', '#');
   $('#broadcast').classList.add('hidden');
   $('#picker').classList.remove('hidden');
