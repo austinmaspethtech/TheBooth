@@ -149,10 +149,23 @@
         <span class="vcr-led" id="vcr-led">12:00</span>
       </div>
       <div id="voices" class="voices hidden">
+        <label>Voices from
+          <select id="studio-provider">
+            <option value="">This browser (free)</option>
+            <option value="azure">Microsoft Azure (your key)</option>
+            <option value="elevenlabs">ElevenLabs (your key)</option>
+          </select>
+        </label>
+        <span id="studio-keys" class="studio-keys">
+          <label class="az">Azure Speech key <input type="password" id="az-key" autocomplete="off" spellcheck="false" /></label>
+          <label class="az">Region <input type="text" id="az-region" placeholder="eastus" size="10" spellcheck="false" /></label>
+          <label class="el">ElevenLabs API key <input type="password" id="el-key" autocomplete="off" spellcheck="false" /></label>
+          <button id="studio-connect" class="vbtn">Connect</button>
+        </span>
         <label>Pat's voice <select id="voice-pat"></select></label>
         <label>John's voice <select id="voice-john"></select></label>
         <button id="btn-test-voices" class="vbtn">Test</button>
-        <span class="muted">Tip: Microsoft Edge has the most natural voices.</span>
+        <span class="muted" id="studio-note">Tip: Microsoft Edge has the most natural browser voices.</span>
       </div>
     </div>
   </section>

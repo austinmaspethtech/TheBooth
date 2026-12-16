@@ -1,6 +1,7 @@
 import { createBooth, isScrimmage, parsePlay } from './booth.js';
 import * as espn from './espn.js';
 import * as crowd from './audio.js';
+import { studio } from './studio.js';
 
 // With the Node server, data comes through /api (and Claude can write lines).
 // On a static host (GitHub Pages) the browser reads ESPN's feed directly and the built-in booth writes.
@@ -334,6 +335,7 @@ const PAT_PREF = ['Microsoft Davis', 'Microsoft Guy', 'Microsoft Andrew', 'Micro
 const JOHN_PREF = ['Microsoft Roger', 'Microsoft Christopher', 'Microsoft Eric', 'Microsoft Brian', 'Ralph', 'Fred', 'Rocko', 'Eddy', 'Microsoft David', 'Google US English'];
 
 function loadVoices() {
+  if (studio.active()) { voices = (synth?.getVoices() || []).filter((v) => v.lang?.startsWith('en')); return; }
   voices = (synth?.getVoices() || []).filter((v) => v.lang?.startsWith('en'));
   for (const [sel, pref, key, fallback] of [['#voice-pat', PAT_PREF, 'voice-pat', 0], ['#voice-john', JOHN_PREF, 'voice-john', 1]]) {
     const el = $(sel);
@@ -352,6 +354,21 @@ function stopSpeech() { try { synth?.cancel(); } catch {} }
 /** Speak one line; resolves when done. Long lines are split into sentences (Chrome cuts off long utterances). */
 async function speak(line) {
   const words = line.text.split(/\s+/).length;
+  // Studio voices: fetch audio (already prefetched, usually) and play it through the 80s booth mic.
+  if ($('#voice-on').checked && studio.active()) {
+    try {
+      prefetchNext();
+      const buf = await studio.audio(line);
+      if (state.skip) { state.skip = false; return; }
+      await crowd.playVoice(buf.slice(0), line.who, Math.min(1.25, Math.max(0.9, pace())));
+      state.skip = false;
+      updateStudioNote();
+      return;
+    } catch (e) {
+      console.warn('Studio voice failed, using browser voice:', e.message);
+      setStudioNote(`${studio.active()?.label || 'Studio'} voice failed (${e.message}). Using browser voices for this line.`);
+    }
+  }
   if (!$('#voice-on').checked || !synth || !voices.length) {
     await sleep((900 + words * 260) / pace());
     return;
@@ -375,6 +392,55 @@ async function speak(line) {
   state.skip = false;
 }
 
+// Fetch the next couple of lines' audio while the current one plays.
+function prefetchNext() {
+  let n = 0;
+  for (const item of state.queue) {
+    if (item.text && (item.who === 'PAT' || item.who === 'JOHN')) { studio.audio(item)?.catch(() => {}); if (++n >= 2) break; }
+  }
+}
+
+// ---------------- studio voice settings ----------------
+function setStudioNote(t) { $('#studio-note').textContent = t; }
+function updateStudioNote() {
+  const p = studio.active();
+  setStudioNote(p ? `${p.label} voices through the booth mic · ${studio.chars.toLocaleString()} characters this session` : 'Tip: Microsoft Edge has the most natural browser voices.');
+}
+let browserVoiceOptions = '';
+async function loadStudio() {
+  const prov = studio.provider();
+  document.body.dataset.studio = prov;
+  $('#studio-provider').value = prov;
+  for (const id of ['az-key', 'az-region', 'el-key']) $('#' + id).value = studio.get(id);
+  if (!browserVoiceOptions) browserVoiceOptions = [$('#voice-pat').innerHTML, $('#voice-john').innerHTML];
+  const p = studio.active();
+  if (!p) {
+    if (prov) setStudioNote('Paste your key and press Connect.');
+    else { loadVoices(); updateStudioNote(); }
+    return;
+  }
+  try {
+    setStudioNote(`Connecting to ${p.label}...`);
+    const list = await p.voices();
+    const opts = list.map((v) => `<option value="${v.id.replace(/"/g, '')}">${v.name.replace(/</g, '&lt;')}</option>`).join('');
+    for (const who of ['PAT', 'JOHN']) {
+      const el = $(who === 'PAT' ? '#voice-pat' : '#voice-john');
+      el.innerHTML = opts;
+      el.value = studio.get(studio.voiceKey(who));
+      el.onchange = () => { studio.set(studio.voiceKey(who), el.value); };
+    }
+    updateStudioNote();
+  } catch (e) {
+    setStudioNote(e.message.includes('Failed to fetch') ? `Couldn't reach ${p.label}. Check the region and key.` : e.message);
+  }
+}
+$('#studio-provider').onchange = (e) => { studio.setProvider(e.target.value); loadStudio(); };
+$('#studio-connect').onclick = () => {
+  for (const id of ['az-key', 'az-region', 'el-key']) studio.set(id, id === 'az-region' ? $('#' + id).value.trim().toLowerCase() : $('#' + id).value.trim());
+  crowd.startCrowd();
+  loadStudio();
+};
+
 // ---------------- controls ----------------
 const pace = () => Number($('#pace').value) || 1;
 function setStatus(t) { $('#status').textContent = t; }
@@ -385,11 +451,13 @@ $('#btn-pause').onclick = () => {
   state.paused = !state.paused;
   $('#btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
   if (state.paused) synth?.pause(); else synth?.resume();
+  crowd.pauseAll(state.paused);
 };
-$('#btn-skip').onclick = () => { state.skip = true; stopSpeech(); };
+$('#btn-skip').onclick = () => { state.skip = true; stopSpeech(); crowd.stopVoice(); };
 $('#crowd-on').onchange = (e) => crowd.setOn(e.target.checked);
 $('#btn-voices').onclick = () => $('#voices').classList.toggle('hidden');
 $('#btn-test-voices').onclick = async () => {
+  crowd.startCrowd();
   await speak({ who: 'PAT', text: 'Third and four. Clock running.' });
   await speak({ who: 'JOHN', text: 'Now watch the left guard here. Boom! He just keeps him going.' });
 };
@@ -418,6 +486,7 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.ta
     document.querySelector('.picker-head h2').textContent = 'Demo: a replay of a real game';
   }
   setEngine(state.engine === 'claude' ? 'Claude' : 'built-in');
+  loadStudio();
   const m = location.hash.match(/game=(\d+)/);
   loadGames('');
   if (m) {
