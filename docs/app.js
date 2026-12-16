@@ -1,5 +1,6 @@
 import { createBooth, isScrimmage, parsePlay } from './booth.js';
 import * as espn from './espn.js';
+import * as crowd from './audio.js';
 
 // With the Node server, data comes through /api (and Claude can write lines).
 // On a static host (GitHub Pages) the browser reads ESPN's feed directly and the built-in booth writes.
@@ -62,11 +63,12 @@ async function loadGames(date) {
       const btn = document.createElement('button');
       btn.className = 'game';
       const when = g.state === 'pre' ? new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail;
+      const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
       btn.innerHTML = `
-        <div class="row"><img src="${g.away.logo || ''}" alt=""><span class="nm">${g.away.name}</span><span class="sc">${g.state === 'pre' ? '' : g.away.score}</span></div>
-        <div class="row"><img src="${g.home.logo || ''}" alt=""><span class="nm">${g.home.name}</span><span class="sc">${g.state === 'pre' ? '' : g.home.score}</span></div>
-        <div class="meta"><span class="${g.state === 'in' ? 'live' : ''}">${g.state === 'in' ? 'LIVE' : when}</span>
-        <span>${g.state === 'in' ? 'Join the broadcast' : g.state === 'post' ? 'Replay with commentary' : 'Wait for kickoff'}</span></div>`;
+        <div class="when">${g.state === 'in' ? '<span class="live">● LIVE</span>' : esc(when)}</div>
+        <div class="row"><img src="${esc(g.away.logo)}" alt=""><span class="nm">${esc(g.away.name)}</span><span class="sc">${g.state === 'pre' ? '' : esc(g.away.score)}</span></div>
+        <div class="row"><img src="${esc(g.home.logo)}" alt=""><span class="nm">${esc(g.home.name)}</span><span class="sc">${g.state === 'pre' ? '' : esc(g.home.score)}</span></div>
+        <div class="blurb">${g.state === 'in' ? 'Join the broadcast in progress.' : g.state === 'post' ? 'Replay, with Pat and John on the call.' : 'Pat and John take the air at kickoff.'}</div>`;
       btn.onclick = () => startGame(g.id);
       box.appendChild(btn);
     }
@@ -87,6 +89,8 @@ async function fetchGame(id) {
 
 async function startGame(id) {
   const run = ++state.runId;
+  crowd.startCrowd();
+  crowd.setOn($('#crowd-on').checked);
   stopSpeech();
   Object.assign(state, { seen: new Set(), recent: [], queue: [], paused: false, stopped: false, timeouts: {} });
   $('#transcript').innerHTML = '';
@@ -117,6 +121,7 @@ async function startGame(id) {
   if (game.state === 'in') {
     state.mode = 'live';
     setMode('LIVE');
+    document.body.classList.add('live');
     // Catch up silently so the booth knows the score, timeouts and John's opinions, then call the latest play.
     const plays = game.plays;
     const lastIdx = lastIndex(plays, isScrimmage);
@@ -233,13 +238,39 @@ async function runSpeaker(run) {
     if (item.who === 'PAUSE') { addLine('pause', '', '...'); await sleep((item.ms || 1600) / pace()); continue; }
     const li = addLine(item.who, item.who === 'PAT' ? 'PAT' : 'JOHN', item.text);
     li.classList.add('speaking');
+    document.body.dataset.speaking = item.who;
+    document.body.classList.add('speaking');
+    crowd.micClick();
+    if (item.who === 'JOHN') johnVisuals(item.text);
     await speak(item);
     li.classList.remove('speaking');
+    document.body.classList.remove('speaking');
+    delete document.body.dataset.speaking;
     await sleep((item.who === 'PAT' ? 250 : 400) / pace());
   }
 }
 
+// John on the telestrator: draw on the replay when he says "watch", "look", "see"; BOOM on a boom.
+let teleTimer;
+function johnVisuals(text) {
+  const b = document.body;
+  if (/\b(watch|look|see)\b/i.test(text)) {
+    b.classList.remove('tele-on'); void b.offsetWidth; b.classList.add('tele-on');
+    clearTimeout(teleTimer); teleTimer = setTimeout(() => b.classList.remove('tele-on'), 6000);
+  }
+  if (/\b(boom|whap|bam)\b/i.test(text)) { b.classList.remove('boom-on'); void b.offsetWidth; b.classList.add('boom-on'); }
+}
+
 function showPlay(p) {
+  // The crowd reacts to the play.
+  const big = p.scoring || p.turnover || Math.abs(p.yards || 0) >= 20 || /TOUCHDOWN|INTERCEPT|FUMBLE|sacked/i.test(p.text);
+  if (big) crowd.roar(p.scoring || p.turnover ? 1 : 0.6);
+  const late = (p.period >= 4 || p.period === 2) && /^[0-2]:/.test(p.clock || '');
+  crowd.mood(late || (p.start?.down >= 3) ? 0.8 : 0.3);
+  const sbN = document.getElementById('sb-names'), sbS = document.getElementById('sb-score');
+  if (sbN && state.game) sbN.textContent = `${state.game.teams.away.abbr} · ${state.game.teams.home.abbr}`;
+  if (sbS && p.awayScore != null) sbS.textContent = `${String(p.awayScore).padStart(2, '0')} · ${String(p.homeScore).padStart(2, '0')}`;
+  const led = document.getElementById('vcr-led'); if (led && p.clock) led.textContent = p.clock.padStart(5, ' ');
   $('#playtext').textContent = p.text;
   const li = document.createElement('li');
   li.className = 'play';
@@ -292,8 +323,8 @@ function paintTimeouts() {
 // ---------------- voices ----------------
 const synth = window.speechSynthesis;
 let voices = [];
-const PAT_PREF = ['Daniel', 'Google UK English Male', 'Microsoft Guy', 'Microsoft George', 'Aaron', 'Alex', 'Fred', 'Microsoft Mark'];
-const JOHN_PREF = ['Microsoft David', 'Google US English', 'Rocko', 'Eddy', 'Reed', 'Tom', 'Ralph', 'Microsoft Christopher'];
+const PAT_PREF = ['Microsoft Davis', 'Microsoft Guy', 'Microsoft Andrew', 'Microsoft Steffan', 'Alex', 'Aaron', 'Daniel', 'Google UK English Male', 'Microsoft Mark'];
+const JOHN_PREF = ['Microsoft Roger', 'Microsoft Christopher', 'Microsoft Eric', 'Microsoft Brian', 'Ralph', 'Fred', 'Rocko', 'Eddy', 'Microsoft David', 'Google US English'];
 
 function loadVoices() {
   voices = (synth?.getVoices() || []).filter((v) => v.lang?.startsWith('en'));
@@ -326,8 +357,9 @@ async function speak(line) {
     await new Promise((resolve) => {
       const u = new SpeechSynthesisUtterance(part.trim());
       u.voice = voice;
-      u.rate = (isPat ? 0.95 : 1.12) * Math.min(1.6, Math.max(0.8, pace()));
-      u.pitch = isPat ? 0.8 : 1.05;
+      // Pat: low, unhurried baritone. John: quicker, a bit higher, punchier.
+      u.rate = (isPat ? 0.88 : 1.14) * Math.min(1.6, Math.max(0.8, pace()));
+      u.pitch = isPat ? 0.62 : 0.92;
       u.onend = u.onerror = resolve;
       setTimeout(resolve, 2500 + part.length * 120); // never hang if the browser drops an event
       synth.speak(u);
@@ -348,6 +380,7 @@ $('#btn-pause').onclick = () => {
   if (state.paused) synth?.pause(); else synth?.resume();
 };
 $('#btn-skip').onclick = () => { state.skip = true; stopSpeech(); };
+$('#crowd-on').onchange = (e) => crowd.setOn(e.target.checked);
 $('#btn-voices').onclick = () => $('#voices').classList.toggle('hidden');
 $('#btn-test-voices').onclick = async () => {
   await speak({ who: 'PAT', text: 'Third and four. Clock running.' });
@@ -355,6 +388,8 @@ $('#btn-test-voices').onclick = async () => {
 };
 $('#btn-back').onclick = () => {
   state.runId++;
+  document.body.classList.remove('live');
+  crowd.setOn(false);
   stopSpeech();
   history.replaceState(null, '', '#');
   $('#broadcast').classList.add('hidden');

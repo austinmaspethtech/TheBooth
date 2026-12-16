@@ -4,78 +4,160 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>The Booth: Pat &amp; John call the game</title>
-  <meta name="description" content="Live NFL games called play by play in the style of Pat Summerall and John Madden." />
+  <meta name="description" content="Live NFL games called play by play in tribute to the Pat Summerall and John Madden broadcast booth." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Permanent+Marker&family=VT323&family=Roboto+Condensed:ital,wght@0,400;0,700;1,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="masthead">
-    <div class="brand">
-      <span class="brand-mark">THE BOOTH</span>
-      <span class="brand-sub">Pat &amp; John call today's game</span>
+  <!-- The booth: wood paneling, a window on the stadium, the desk -->
+  <header class="booth-wall">
+    <div class="pennant">THE BOOTH</div>
+    <div class="wall-sign">
+      <span class="onair" id="onair">ON THE AIR</span>
+      <span class="engine" id="engine"></span>
     </div>
-    <div class="engine" id="engine" title="Which commentary writer is on"></div>
   </header>
 
-  <!-- Game picker -->
-  <section id="picker" class="panel">
-    <div class="picker-head">
-      <h2>Pick a game</h2>
-      <div class="picker-controls">
-        <button class="chip" data-when="week">This week</button>
-        <button class="chip" data-when="last">Last Sunday</button>
-        <label class="date-pick">or a date <input type="date" id="date" /></label>
+  <!-- Game picker, set as a TV listings page -->
+  <section id="picker" class="listings">
+    <div class="guide">
+      <div class="guide-top">
+        <span class="guide-mast">TV LISTINGS</span>
+        <span class="guide-issue">Football Sunday · Your Local Edition · 75¢</span>
       </div>
+      <div class="picker-head">
+        <h2>Pick a game</h2>
+        <div class="picker-controls">
+          <button class="chip" data-when="week">This week</button>
+          <button class="chip" data-when="last">Last Sunday</button>
+          <label class="date-pick">or a date <input type="date" id="date" /></label>
+        </div>
+      </div>
+      <div id="games" class="games"><p class="muted">Warming up the tubes...</p></div>
+      <p class="guide-foot">★ Close Up: two voices, one booth, and a whole lot of linemen. Programming subject to change.</p>
     </div>
-    <div id="games" class="games"><p class="muted">Loading the schedule...</p></div>
   </section>
 
   <!-- The broadcast -->
   <section id="broadcast" class="hidden">
-    <div class="scorebug" id="scorebug">
-      <div class="team away"><img alt="" /><span class="abbr"></span><span class="score">0</span><span class="tos"></span></div>
-      <div class="mid">
-        <div class="clock"><span id="qtr">1st</span> <span id="clock">15:00</span></div>
-        <div class="dd" id="dd"></div>
+    <div class="window">
+      <!-- Stadium through the booth glass. Drawn, not photographed. -->
+      <svg class="field" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a55" /><stop offset=".55" stop-color="#e0703a" /><stop offset="1" stop-color="#f6b65a" /></linearGradient>
+          <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7a2e" /><stop offset="1" stop-color="#24561c" /></linearGradient>
+          <pattern id="crowd" width="14" height="10" patternUnits="userSpaceOnUse"><rect width="14" height="10" fill="#3a2a2a" /><circle cx="4" cy="4" r="2.4" fill="#e7c9a0" /><circle cx="11" cy="6" r="2.4" fill="#c98f5c" /><rect x="1" y="6" width="6" height="4" fill="#b8302a" /><rect x="8" y="8" width="6" height="2" fill="#2c4f9e" /></pattern>
+        </defs>
+        <rect width="1200" height="170" fill="url(#sky)" />
+        <!-- light towers -->
+        <g fill="#2b2b33"><rect x="90" y="20" width="10" height="140" /><rect x="1100" y="20" width="10" height="140" /></g>
+        <g fill="#fff8d8"><rect x="60" y="12" width="70" height="26" rx="3" /><rect x="1070" y="12" width="70" height="26" rx="3" /></g>
+        <rect y="120" width="1200" height="90" fill="url(#crowd)" />
+        <rect y="200" width="1200" height="12" fill="#2a3e8f" />
+        <!-- scoreboard in the far end zone -->
+        <g transform="translate(470 40)"><rect width="260" height="74" fill="#101010" stroke="#555" stroke-width="4" /><text x="130" y="30" text-anchor="middle" fill="#ffcc33" font-family="VT323" font-size="26" id="sb-names">HOME · VISITOR</text><text x="130" y="62" text-anchor="middle" fill="#ff5a3c" font-family="VT323" font-size="34" id="sb-score">00 · 00</text></g>
+        <path d="M0 212 L1200 212 L1200 420 L0 420 Z" fill="url(#turf)" />
+        <!-- yard lines in perspective -->
+        <g stroke="#e9f2e2" stroke-width="3" opacity=".85">
+          <line x1="100" y1="212" x2="-200" y2="420" /><line x1="250" y1="212" x2="90" y2="420" /><line x1="400" y1="212" x2="370" y2="420" />
+          <line x1="550" y1="212" x2="560" y2="420" /><line x1="700" y1="212" x2="760" y2="420" /><line x1="850" y1="212" x2="980" y2="420" />
+          <line x1="1000" y1="212" x2="1220" y2="420" /><line x1="1150" y1="212" x2="1450" y2="420" />
+        </g>
+        <!-- players: X's and O's, coach-room style -->
+        <g id="xo" font-family="Permanent Marker" font-size="34" text-anchor="middle">
+          <g fill="#ffffff"><text x="520" y="312">O</text><text x="560" y="312">O</text><text x="600" y="312">O</text><text x="640" y="312">O</text><text x="680" y="312">O</text><text x="600" y="356">O</text><text x="760" y="320">O</text></g>
+          <g fill="#ffd84a"><text x="520" y="280">X</text><text x="580" y="276">X</text><text x="640" y="276">X</text><text x="700" y="280">X</text><text x="600" y="240">X</text></g>
+        </g>
+        <!-- telestrator: John draws on the replay -->
+        <path id="tele" class="tele" d="M560 330 C 600 250, 700 250, 760 300 S 860 330, 900 260" fill="none" stroke="#ffe600" stroke-width="7" stroke-linecap="round" />
+        <circle id="tele2" class="tele" cx="600" cy="300" r="56" fill="none" stroke="#ffe600" stroke-width="6" />
+        <text id="boom" class="boom" x="840" y="250" font-family="Archivo Black" font-size="64" fill="#ffe600" stroke="#c0281d" stroke-width="3" transform="rotate(-8 840 250)">BOOM!</text>
+      </svg>
+      <div class="mullion m1"></div><div class="mullion m2"></div>
+
+      <!-- Score bug, network style -->
+      <div class="scorebug" id="scorebug">
+        <div class="team away"><img alt="" /><span class="abbr"></span><span class="score">0</span><span class="tos"></span></div>
+        <div class="mid">
+          <div class="clock"><span id="qtr">1st</span> <span id="clock">15:00</span></div>
+          <div class="dd" id="dd"></div>
+        </div>
+        <div class="team home"><span class="tos"></span><span class="score">0</span><span class="abbr"></span><img alt="" /></div>
       </div>
-      <div class="team home"><span class="tos"></span><span class="score">0</span><span class="abbr"></span><img alt="" /></div>
     </div>
 
-    <div class="status-row">
-      <span id="mode-badge" class="badge"></span>
-      <span id="status" class="muted"></span>
+    <!-- The desk -->
+    <div class="desk">
+      <div class="seat pat" id="seat-pat">
+        <div class="headset"></div>
+        <div class="mic"><span class="mic-light"></span></div>
+        <div class="placard">PAT</div>
+      </div>
+
+      <!-- The monitor: a CRT showing the call sheet -->
+      <div class="crt">
+        <div class="crt-glass">
+          <div class="crt-top">
+            <span id="mode-badge" class="badge"></span>
+            <span id="status"></span>
+          </div>
+          <div class="lowerthird" id="lowerthird"><span class="lt-tag">PLAY</span><span id="playtext">Waiting for the snap.</span></div>
+          <ol id="transcript" class="transcript" aria-live="polite"></ol>
+        </div>
+        <div class="crt-chin"><span class="crt-brand">BOOTHVISION</span><span class="knob"></span><span class="knob"></span></div>
+      </div>
+
+      <div class="seat john" id="seat-john">
+        <div class="headset"></div>
+        <div class="mic"><span class="mic-light"></span></div>
+        <div class="placard">JOHN</div>
+      </div>
+
+      <!-- Desk clutter -->
+      <div class="props" aria-hidden="true">
+        <span class="prop cup">☕</span>
+        <span class="prop drumstick" title="Thanksgiving leftovers">🍗</span>
+        <span class="prop sheet">SPOTTING BOARD<br>OFF · DEF · ST</span>
+        <span class="prop phone">☎</span>
+      </div>
     </div>
 
-    <div class="booth">
-      <div class="lowerthird" id="lowerthird"><span class="lt-tag">PLAY</span><span id="playtext">Waiting for the snap.</span></div>
-      <ol id="transcript" class="transcript" aria-live="polite"></ol>
-    </div>
-
-    <div class="controls">
-      <button id="btn-pause" class="ctl">Pause</button>
-      <button id="btn-skip" class="ctl">Skip line</button>
-      <label class="ctl-inline"><input type="checkbox" id="voice-on" checked /> Read aloud</label>
-      <label class="ctl-inline">Replay pace
-        <select id="pace">
-          <option value="0.6">Slow</option>
-          <option value="1" selected>Broadcast</option>
-          <option value="2">Fast</option>
-          <option value="5">Highlights</option>
-        </select>
-      </label>
-      <button id="btn-voices" class="ctl ghost">Voices</button>
-      <button id="btn-back" class="ctl ghost">Change game</button>
-    </div>
-
-    <div id="voices" class="voices hidden">
-      <label>Pat's voice <select id="voice-pat"></select></label>
-      <label>John's voice <select id="voice-john"></select></label>
-      <button id="btn-test-voices" class="ctl ghost">Test</button>
+    <!-- VCR deck controls -->
+    <div class="vcr">
+      <div class="vcr-face">
+        <span class="vcr-brand">STEREO HI-FI · 4 HEAD</span>
+        <div class="vcr-buttons">
+          <button id="btn-pause" class="vbtn">❚❚ Pause</button>
+          <button id="btn-skip" class="vbtn">▶▶ Skip</button>
+          <label class="vbtn toggle"><input type="checkbox" id="voice-on" checked /> 🔊 Read aloud</label>
+          <label class="vbtn toggle"><input type="checkbox" id="crowd-on" checked /> 📣 Crowd</label>
+          <label class="vbtn sel">Speed
+            <select id="pace">
+              <option value="0.6">SLP</option>
+              <option value="1" selected>SP</option>
+              <option value="2">FF</option>
+              <option value="5">FF ×5</option>
+            </select>
+          </label>
+          <button id="btn-voices" class="vbtn">Voices</button>
+          <button id="btn-back" class="vbtn eject">⏏ Eject</button>
+        </div>
+        <span class="vcr-led" id="vcr-led">12:00</span>
+      </div>
+      <div id="voices" class="voices hidden">
+        <label>Pat's voice <select id="voice-pat"></select></label>
+        <label>John's voice <select id="voice-john"></select></label>
+        <button id="btn-test-voices" class="vbtn">Test</button>
+        <span class="muted">Tip: Microsoft Edge has the most natural voices.</span>
+      </div>
     </div>
   </section>
 
   <footer class="foot">
-    Play-by-play from ESPN's public game feed. All commentary is generated in the style of
-    Pat Summerall and John Madden; it is not real broadcast audio.
+    A tribute to the Pat Summerall and John Madden booth. All commentary and voices are generated;
+    they are not the real broadcasters or real broadcast audio. Play-by-play from ESPN's public game feed.
   </footer>
 
   <script type="module" src="app.js"></script>
