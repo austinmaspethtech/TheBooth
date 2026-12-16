@@ -222,11 +222,19 @@
         <span class="chat-mode" id="chat-mode"></span>
         <button type="button" class="chat-toggle" id="chat-toggle" aria-label="Show or hide chat">▾</button>
       </div>
-      <ol class="chat-list" id="chat-list" aria-live="polite"></ol>
+      <div class="chat-stage">
+        <ol class="chat-list" id="chat-list" aria-live="polite"></ol>
+        <div class="chat-floats" id="chat-floats" aria-hidden="true"></div>
+      </div>
       <div class="chat-flash hidden" id="chat-flash" role="status"></div>
       <div class="chat-gate" id="chat-gate"></div>
       <form class="chat-form hidden" id="chat-form" autocomplete="off">
-        <input id="chat-input" maxlength="300" placeholder="Say something to the stands" aria-label="Chat message" />
+        <div class="chat-reacts" id="chat-reacts" aria-label="Quick reactions"></div>
+        <div class="chat-inputrow">
+          <input id="chat-input" maxlength="300" placeholder="Say something to the stands" aria-label="Chat message" />
+          <button type="button" class="chat-btn emote-btn" id="btn-emotes" aria-label="Emotes" title="Emotes">📺</button>
+          <div class="emote-menu hidden" id="emote-menu"></div>
+        </div>
         <div class="chat-actions">
           <button type="button" class="chat-btn askpat" id="btn-askpat" title="Have Pat read your note on the air">📣 Ask Pat</button>
           <button type="submit" class="chat-btn">Chat</button>

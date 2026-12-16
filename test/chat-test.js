@@ -51,3 +51,14 @@ assert.match(lines[0].text, /Happy birthday Dad\./);
 assert.match(lines[1].text, /birthday/i);
 console.log('chat rules and callout writer: all checks passed');
 console.log(' sample:', lines.map((l) => l.text).join(' / '));
+
+// emotes
+const em = await import('../docs/emotes.js');
+assert.match(em.renderText(':rabbitears: <script>'), /class="emote"/);
+assert.ok(!em.renderText('<script>').includes('<script>'), 'escapes html');
+assert.equal(em.renderText(':nothere:'), ':nothere:');
+assert.equal(em.onlyEmotes(':boom: :turducken:'), true);
+assert.equal(em.onlyEmotes('go :boom:'), false);
+assert.ok(em.REACTIONS.every((c) => em.EMOTES[c]));
+assert.equal(checkMessage(':boom: :boom: what a hit :telestrator:').ok, true);
+console.log('emotes: all checks passed');

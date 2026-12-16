@@ -8,6 +8,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, SIGN_IN } from './chat-config.js';
 import { checkMessage, checkName, createSlowMode, LIMITS } from './moderation.js';
 import { patCallout } from './callout.js';
 import { priceLabel, isFree, startCheckout } from './payments.js';
+import { EMOTES, REACTIONS, emoteHTML, renderText, onlyEmotes } from './emotes.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -98,9 +99,13 @@ async function supabaseBackend() {
           if (!still) on.hide(payload?.id);
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'callouts', filter: `game_id=eq.${gameId}` }, ({ new: c }) => c?.status === 'approved' && on.callout(c))
+        .on('broadcast', { event: 'react' }, ({ payload }) => EMOTES[payload?.code] && on.react(payload.code))
         .subscribe();
       channel = ch;
       return () => { sb.removeChannel(ch); if (channel === ch) channel = null; };
+    },
+    async react(_gameId, code) {
+      channel?.send({ type: 'broadcast', event: 'react', payload: { code } });
     },
     async send(gameId, body) {
       const { error } = await sb.from('messages').insert({ game_id: gameId, user_id: me.id, body });
@@ -166,10 +171,14 @@ function practiceBackend() {
         if (g !== gameId) return;
         if (type === 'message') on.message(payload);
         if (type === 'callout') on.callout(payload);
+        if (type === 'react' && EMOTES[payload]) on.react(payload);
       };
       bc?.addEventListener('message', listen);
       here = on;
       return () => { bc?.removeEventListener('message', listen); if (here === on) here = null; };
+    },
+    async react(gameId, code) {
+      bc?.postMessage({ type: 'react', gameId, payload: code });
     },
     async send(gameId, body, { kind = 'chat' } = {}) {
       const m = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, game_id: gameId, user_id: me.id, body, kind, created_at: new Date().toISOString(), author: author() };
@@ -247,7 +256,7 @@ function addChatLine(m, { history = false } = {}) {
   li.innerHTML = `
     ${m.kind === 'callout' ? '<span class="tag">📣 TO THE BOOTH</span>' : ''}
     ${avatarHTML(a)}
-    <span class="body"><b class="nm" style="color:${esc(a.color || '#f4c542')}">${esc(a.username || 'viewer')}</b>${a.role === 'mod' || a.role === 'admin' ? '<span class="modtag">MOD</span>' : ''}<span class="txt">${esc(m.body)}</span></span>
+    <span class="body"><b class="nm" style="color:${esc(a.color || '#f4c542')}">${esc(a.username || 'viewer')}</b>${a.role === 'mod' || a.role === 'admin' ? '<span class="modtag">MOD</span>' : ''}<span class="txt${onlyEmotes(m.body) ? ' big' : ''}">${renderText(m.body)}</span></span>
     <time>${time}</time>
     <button class="more" type="button" aria-label="Message options" title="Options">⋯</button>`;
   li.querySelector('.more').onclick = (e) => openMenu(e, m);
@@ -488,6 +497,54 @@ function openAskPat(prefill = '') {
   };
 }
 
+// ---------- emotes and reactions ----------
+/** A reaction floats up the stands, Twitch-style. Capped so a flood can't bury the chat. */
+function floatReaction(code) {
+  const box = $('#chat-floats');
+  if (!box || !EMOTES[code] || box.childElementCount > 24) return;
+  const el = document.createElement('span');
+  el.className = 'float';
+  el.innerHTML = emoteHTML(code, 'emote');
+  el.style.left = `${10 + Math.random() * 70}%`;
+  el.style.setProperty('--drift', `${(Math.random() * 60 - 30).toFixed(0)}px`);
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+let lastReact = 0;
+function sendReaction(code) {
+  if (!room || !api.me()?.profile?.accepted_rules_at) return openAccount();
+  const now = Date.now();
+  if (now - lastReact < 900) return; // one a second
+  lastReact = now;
+  floatReaction(code);
+  api.react(room.id, code).catch(() => {});
+}
+
+function buildEmoteUI() {
+  const bar = $('#chat-reacts');
+  bar.innerHTML = REACTIONS.map((c) => `<button type="button" class="react" data-c="${c}" aria-label="React: ${EMOTES[c].name}" title="${EMOTES[c].name}">${EMOTES[c].art}</button>`).join('');
+  bar.onclick = (e) => { const c = e.target.closest('button')?.dataset.c; if (c) sendReaction(c); };
+
+  const menu = $('#emote-menu');
+  menu.innerHTML = `<div class="em-title">THE STANDS · EMOTES</div>${Object.entries(EMOTES)
+    .map(([c, e]) => `<button type="button" data-c="${c}" title=":${c}:"><span class="emote">${e.art}</span><span>${e.name}</span></button>`)
+    .join('')}`;
+  menu.onclick = (e) => {
+    const c = e.target.closest('button')?.dataset.c;
+    if (!c) return;
+    const input = $('#chat-input');
+    const pos = input.selectionStart ?? input.value.length;
+    const ins = `${input.value && !/\s$/.test(input.value.slice(0, pos)) ? ' ' : ''}:${c}: `;
+    input.value = input.value.slice(0, pos) + ins + input.value.slice(pos);
+    input.focus();
+    input.setSelectionRange(pos + ins.length, pos + ins.length);
+    menu.classList.add('hidden');
+  };
+  $('#btn-emotes').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); };
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.classList.add('hidden'); });
+}
+
 // ---------- room ----------
 async function joinRoom(g) {
   room?.leave?.();
@@ -502,6 +559,7 @@ async function joinRoom(g) {
         message: (m, o) => addChatLine(m, o),
         hide: (id) => document.getElementById(`m-${id}`)?.remove(),
         callout: airCallout,
+        react: floatReaction,
       });
       if (room?.id === g.id) room.leave = leave; else leave?.();
     } catch (err) { sysLine(`Couldn't open the chat (${err.message}).`, 'err'); }
@@ -549,6 +607,7 @@ function flash(text) {
   renderAccount();
   $('#account-btn').addEventListener('click', openAccount);
   $('#chat-form').addEventListener('submit', sendChat);
+  buildEmoteUI();
   $('#btn-askpat').addEventListener('click', () => {
     if (!api.me()?.profile?.accepted_rules_at) return openAccount();
     openAskPat($('#chat-input').value.trim());

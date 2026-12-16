@@ -325,3 +325,30 @@ body.chat-collapsed .chat-toggle { transform: rotate(180deg); }
 .chat-mode { order: 5; flex-basis: 100%; text-align: center; }
 .chat-title, .chat-room { white-space: nowrap; }
 .chat-head > div { flex: 1 1 auto; }
+
+/* ---------- Stands emotes and reactions ---------- */
+.chat-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-stage .chat-list { flex: 1; }
+body.chat-collapsed .chat-stage { display: none; }
+.emote { display: inline-block; width: 1.6em; height: 1.6em; vertical-align: -.45em; margin: 0 1px; }
+.emote svg { width: 100%; height: 100%; display: block; }
+.chat-list .txt.big .emote { width: 2.6em; height: 2.6em; vertical-align: middle; }
+.chat-floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.chat-floats .float { position: absolute; bottom: 4px; width: 40px; height: 40px; animation: floatup 2.6s ease-out forwards; filter: drop-shadow(2px 2px 0 #000); }
+.chat-floats .float .emote { width: 100%; height: 100%; }
+@keyframes floatup { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translate(0, -20px) scale(1.1); } 100% { transform: translate(var(--drift, 0), -320px) scale(.9); opacity: 0; } }
+.chat-reacts { display: flex; gap: 4px; justify-content: space-between; }
+.chat-reacts .react { flex: 1; height: 40px; padding: 4px; background: #1d1d20; border: 1px solid #000; border-radius: 3px; box-shadow: inset 0 1px 0 #fff2, 0 2px 0 #000; cursor: pointer; }
+.chat-reacts .react svg { width: 100%; height: 100%; }
+.chat-reacts .react:hover, .chat-reacts .react:focus-visible { background: #3a3a3e; outline: 2px solid var(--gold); }
+.chat-reacts .react:active { transform: translateY(2px); box-shadow: none; }
+.chat-inputrow { position: relative; display: flex; gap: 6px; }
+.chat-inputrow input { flex: 1; }
+.emote-btn { padding: 4px 10px; font-size: 20px; background: #1d1d20; color: #fff; }
+.emote-btn:hover { background: #3a3a3e; }
+.emote-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; width: min(300px, 86vw); display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 0 6px 6px; background: var(--cream); color: #1a1a1a; border: 3px solid #1a1a1a; box-shadow: 4px 4px 0 #000; }
+.emote-menu .em-title { grid-column: 1 / -1; margin: 0 -6px 4px; padding: 4px 8px; background: #c4231b; color: #fff; font-family: var(--display); font-style: italic; font-size: 13px; }
+.emote-menu button { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px; background: none; border: 0; text-align: left; font-size: 13px; font-weight: 700; cursor: pointer; }
+.emote-menu button:hover, .emote-menu button:focus-visible { background: var(--gold); outline: none; }
+.emote-menu .emote { width: 28px; height: 28px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .chat-floats { display: none; } }
