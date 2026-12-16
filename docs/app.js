@@ -223,7 +223,7 @@ function trackTimeouts(p) {
 
 /** Put lines on the queue (with the play card first). Resolves when they're queued, not spoken. */
 async function say(lines, play) {
-  if (play && lines.length) state.queue.push({ play });
+  if (play && (lines.length || ['tv', 'endq', 'half'].includes(parsePlay(play).kind))) state.queue.push({ play });
   for (const l of lines) state.queue.push(l);
   for (const l of lines) if (l.text) state.recent.push({ who: l.who, text: l.text });
   state.recent = state.recent.slice(-40);
@@ -261,7 +261,14 @@ function johnVisuals(text) {
   if (/\b(boom|whap|bam)\b/i.test(text)) { b.classList.remove('boom-on'); void b.offsetWidth; b.classList.add('boom-on'); }
 }
 
+let breakTimer;
 function showPlay(p) {
+  // TV timeouts and quarter breaks roll the color bars.
+  if (['tv', 'endq', 'half'].includes(parsePlay(p).kind)) {
+    document.body.classList.add('on-break');
+    clearTimeout(breakTimer);
+    breakTimer = setTimeout(() => document.body.classList.remove('on-break'), 4500 / pace());
+  }
   // The crowd reacts to the play.
   const big = p.scoring || p.turnover || Math.abs(p.yards || 0) >= 20 || /TOUCHDOWN|INTERCEPT|FUMBLE|sacked/i.test(p.text);
   if (big) crowd.roar(p.scoring || p.turnover ? 1 : 0.6);

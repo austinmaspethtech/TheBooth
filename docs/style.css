@@ -170,3 +170,13 @@ body.speaking .vcr-led { animation: none; }
 .game .row, .game .blurb { grid-column: 2; }
 .game { grid-template-columns: 70px minmax(0, 1fr); }
 .games { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 24px; }
+
+/* break card: SMPTE-style color bars */
+.bars { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .4s; z-index: 3;
+  background: linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
+body.on-break .bars { opacity: 1; }
+.bars-card { font-family: var(--display); font-style: italic; font-size: clamp(20px, 3.6vw, 36px); color: #fff; background: #14205a; border: 4px solid #fff; padding: 10px 24px; text-align: center; text-shadow: 3px 3px 0 #000; box-shadow: 0 8px 0 #0008; }
+.bars-card small { display: block; font-family: var(--cond); font-size: 16px; font-style: normal; color: var(--gold); text-shadow: none; }
+/* old-TV warm-up when the set comes on */
+.crt-glass { animation: warmup 1.2s ease-out; }
+@keyframes warmup { 0% { filter: brightness(3) blur(2px); clip-path: inset(49% 0 49% 0); } 40% { clip-path: inset(0 0 0 0); } 100% { filter: none; } }

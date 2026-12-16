@@ -98,6 +98,50 @@ export function micClick() {
 export function setOn(v) {
   on = v;
   if (!ctx) return;
-  master.gain.setTargetAtTime(v ? 1 : 0, ctx.currentTime, 0.2);
+  master.gain.setTargetAtTime(v ? duckLevel ?? 1 : 0, ctx.currentTime, 0.2);
   hissGain.gain.setTargetAtTime(v ? 0.012 : 0, ctx.currentTime, 0.2);
 }
+
+// ---------- the booth mic: studio-voice audio through an 80s broadcast chain ----------
+let duckLevel = 1;
+export function duck(down) {
+  if (!ctx) return;
+  duckLevel = down ? 0.45 : 1;
+  master.gain.setTargetAtTime(on ? duckLevel : 0, ctx.currentTime, down ? 0.08 : 0.6);
+}
+
+function micChain(who) {
+  // Narrow band like an old dynamic broadcast mic and the transmission behind it,
+  // a presence bump, a little tube-style saturation, and heavy compression.
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = who === 'PAT' ? 170 : 220; hp.Q.value = 0.8;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.Q.value = 0.9;
+  const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = who === 'PAT' ? 180 : 260; body.gain.value = who === 'PAT' ? 3 : 1.5; body.Q.value = 1;
+  const presence = ctx.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 2000; presence.gain.value = 5; presence.Q.value = 1.1;
+  const sat = ctx.createWaveShaper();
+  const k = who === 'JOHN' ? 3.2 : 2; const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(k * x) / Math.tanh(k); }
+  sat.curve = curve; sat.oversample = '2x';
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.2;
+  const out = ctx.createGain(); out.gain.value = 0.9;
+  hp.connect(lp).connect(body).connect(presence).connect(sat).connect(comp).connect(out).connect(ctx.destination);
+  return hp;
+}
+
+/** Play encoded audio (mp3) through the booth mic. Resolves when finished. */
+export async function playVoice(arrayBuffer, who, rate = 1) {
+  if (!ctx) startCrowd();
+  const buf = await ctx.decodeAudioData(arrayBuffer);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  src.connect(micChain(who));
+  duck(true);
+  return new Promise((resolve) => {
+    current = src;
+    src.onended = () => { duck(false); current = null; resolve(); };
+    src.start();
+  });
+}
+let current = null;
+export function stopVoice() { try { current?.stop(); } catch {} }
+export function pauseAll(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }
